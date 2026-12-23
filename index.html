@@ -411,6 +411,12 @@
   <section class="glass p-5">
     <h2 class="font-semibold flex items-center gap-2"><i data-lucide="user-round" class="h-4 w-4 text-indigo-400"></i>Conta</h2>
     <p class="text-xs text-slate-500">Conectado como <b id="acctName"></b>. É uma conta local deste aparelho: protege contra quem abrir o app aqui, mas não criptografa os dados guardados no navegador.</p>
+    <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      <span>Conta Google vinculada: <b id="acctGoogle">nenhuma</b></span>
+      <button type="button" id="btnLinkGoogle" data-action="link-google" class="btn btn-ghost btn-sm">Vincular conta Google</button>
+      <button type="button" id="btnUnlinkGoogle" data-action="unlink-google" class="btn btn-ghost btn-sm hidden">Desvincular</button>
+    </div>
+    <p class="mt-1 text-xs text-slate-500">Depois de vincular, a tela de entrada ganha o botão “Entrar com Google”. O app guarda só o e-mail, neste aparelho.</p>
     <form id="pwForm" class="mt-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end" autocomplete="off">
       <div><label class="lbl" for="pwCur">Senha atual</label><input id="pwCur" type="password" class="field" autocomplete="current-password"></div>
       <div><label class="lbl" for="pwNew">Nova senha</label><input id="pwNew" type="password" class="field" autocomplete="new-password"></div>
@@ -878,9 +884,10 @@
         <label class="flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" id="mUnread" class="mt-1"><span>Mostrar só <b>não lidos</b></span></label>
         <div><label class="lbl" for="mDays">Período</label>
           <select id="mDays" class="field"><option value="1">Último dia</option><option value="3">Últimos 3 dias</option><option value="7">Últimos 7 dias</option><option value="14">Últimos 14 dias</option><option value="30">Últimos 30 dias</option></select></div>
-        <div><label class="lbl" for="mVips">Remetentes VIP</label><input id="mVips" class="field" placeholder="chefe@empresa.com, banco.com.br"><p class="mt-1 text-xs text-slate-500">E-mails ou domínios, separados por vírgula.</p></div>
+        <label class="flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" id="mOnlyVips" class="mt-1"><span>Mostrar <b>só</b> os remetentes da lista abaixo</span></label>
+        <div><label class="lbl" for="mVips">Remetentes (usuários)</label><input id="mVips" class="field" placeholder="chefe@empresa.com, banco.com.br"><p class="mt-1 text-xs text-slate-500">E-mails, nomes ou domínios, separados por vírgula. Ex.: ana@empresa.com, banco.com.br</p></div>
         <div><label class="lbl" for="mWords">Palavras-chave</label><input id="mWords" class="field" placeholder="boleto, urgente, entrevista"><p class="mt-1 text-xs text-slate-500">Qualquer e-mail com essas palavras entra.</p></div>
-        <p class="text-xs text-slate-500">Promoções e redes sociais são sempre ignoradas. Os filtros se somam: basta um critério para o e-mail aparecer.</p>
+        <p id="mHint" class="text-xs text-slate-500">Promoções e redes sociais são sempre ignoradas. Os filtros se somam: basta um critério para o e-mail aparecer.</p>
       </form>
     </section>
   </div>
@@ -1070,6 +1077,10 @@
       <p id="lgMsg" class="min-h-[1.25rem] text-sm text-red-400" role="alert"></p>
       <button type="submit" id="lgSubmit" class="btn btn-primary w-full">Entrar</button>
     </form>
+    <div id="lgGoogleWrap" class="mt-3 hidden">
+      <p class="text-center text-xs text-slate-500 mb-2">ou</p>
+      <button type="button" id="lgGoogle" class="btn btn-ghost w-full"><svg viewBox="0 0 48 48" class="h-4 w-4" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Entrar com Google</button>
+    </div>
     <p class="mt-4 text-xs text-slate-500">Conta local: ela protege o acesso neste aparelho e navegador. Seus dados ficam aqui e não vão para nenhum servidor. Não há recuperação de senha: se esquecer, o backup em arquivo é o que garante seus dados.</p>
   </div>
 </div>
@@ -1130,6 +1141,8 @@
 /* =====================================================
    ACESSO (conta local com senha)
 ===================================================== */
+/* ID de cliente OAuth do app (público, não é segredo). Quem quiser usar outro pode trocar no cartão do Google. */
+const GOOGLE_CLIENT_ID = '682254964756-vidhfcgjhtn73fohenio32pu84rmg6r7.apps.googleusercontent.com';
 const auth = (() => {
   const U_KEY = 'rocha.users', SESS = 'rocha.session', REM = 'rocha.remember', FAIL = 'rocha.fail', LEGACY = 'lifeos.v1';
   const get = (st, k) => { try { return st.getItem(k); } catch (e) { return null; } };
@@ -1146,6 +1159,41 @@ const auth = (() => {
     return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, k, 256));
   }
   const same = (a, b) => { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
+  const gisOk = () => !!(window.google && google.accounts && google.accounts.oauth2);
+  /* Pede ao Google só o e-mail (escopo "openid email"), confirma a conta e descarta o token. */
+  async function gisEmail() {
+    if (location.protocol === 'file:') throw new Error('O login do Google não funciona com o arquivo aberto direto. Use o endereço https do site.');
+    if (!gisOk()) {
+      await new Promise(res => { let t = 0, inj = false; const iv = setInterval(() => { t += 200;
+        if (gisOk() || t >= 10000) { clearInterval(iv); res(); }
+        else if (t >= 1000 && !inj) { inj = true; const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; document.head.appendChild(s); } }, 200); });
+    }
+    if (!gisOk()) throw new Error('Não consegui carregar a biblioteca de login do Google. Confira a internet e os bloqueadores de anúncios e tente de novo.');
+    const token = await new Promise((resolve, reject) => {
+      try {
+        google.accounts.oauth2.initTokenClient({
+          client_id: GOOGLE_CLIENT_ID, scope: 'openid email',
+          callback: r => r.error ? reject(new Error(r.error === 'access_denied' ? 'Acesso negado. Com o app em teste, o e-mail precisa estar em “Usuários de teste” no Google Cloud.' : `Falha no login do Google (${r.error}).`)) : resolve(r.access_token),
+          error_callback: e => reject(new Error(e && e.type === 'popup_failed_to_open' ? 'O navegador bloqueou a janela de login. Libere pop-ups para este site e tente de novo.' : 'Login do Google cancelado.'))
+        }).requestAccessToken({ prompt: 'select_account' });
+      } catch (e) { reject(e); }
+    });
+    try {
+      const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + token } });
+      if (!r.ok) throw new Error('x');
+      const j = await r.json();
+      try { google.accounts.oauth2.revoke(token, () => {}); } catch (e) { /* ignora */ }
+      if (!j.email || j.email_verified === false) throw new Error('x');
+      return String(j.email).toLowerCase();
+    } catch (e) { throw new Error('Não consegui confirmar o e-mail da conta Google.'); }
+  }
+  async function linkGoogle() {
+    const email = await gisEmail(), a = users();
+    if (a.some(u => u.google === email && u.id !== me.id)) throw new Error('Esse e-mail já está vinculado a outro usuário deste aparelho.');
+    const u = a.find(x => x.id === me.id); if (!u) throw new Error('Conta não encontrada.');
+    u.google = email; saveUsers(a); me.google = email; return email;
+  }
+  function unlinkGoogle() { const a = users(), u = a.find(x => x.id === me.id); if (u) { delete u.google; saveUsers(a); } delete me.google; }
   const sid = get(sessionStorage, SESS) || get(localStorage, REM);
   const me = users().find(u => u.id === sid);
   const clearSession = () => { del(sessionStorage, SESS); del(localStorage, REM); };
@@ -1163,7 +1211,7 @@ const auth = (() => {
     saveUsers(a.filter(x => x.id !== u.id)); del(localStorage, u.key); logout();
   }
 
-  if (me) { document.body.classList.remove('locked'); return { user: me, key: me.key, logout, changePassword, deleteAccount }; }
+  if (me) { document.body.classList.remove('locked'); return { user: me, key: me.key, logout, changePassword, deleteAccount, linkGoogle, unlinkGoogle }; }
 
   /* --- tela de acesso --- */
   const $l = id => document.getElementById(id);
@@ -1177,6 +1225,7 @@ const auth = (() => {
     $l('lgSubmit').textContent = up ? 'Criar conta' : 'Entrar';
     $l('lgPass').autocomplete = up ? 'new-password' : 'current-password';
     $l('loginSub').textContent = up ? 'Crie seu acesso neste aparelho' : 'Entre para continuar';
+    $l('lgGoogleWrap').classList.toggle('hidden', up || !users().some(u => u.google));
     msg('');
   };
   $l('loginLogo').src = (document.querySelector('header img') || {}).src || '';
@@ -1215,6 +1264,16 @@ const auth = (() => {
       location.reload();
     } catch (err) { msg(err.message || 'Não foi possível entrar.'); busy = false; $l('lgSubmit').disabled = false; }
   });
+  $l('lgGoogle').addEventListener('click', async () => {
+    if (busy) return; busy = true; msg(''); $l('lgGoogle').disabled = true;
+    try {
+      const email = await gisEmail(), user = users().find(u => u.google === email);
+      if (!user) throw new Error(`Nenhuma conta deste aparelho está vinculada a ${email}. Entre com usuário e senha e vincule em Configurações → Conta.`);
+      const remember = $l('lgRemember').checked;
+      set(remember ? localStorage : sessionStorage, remember ? REM : SESS, user.id); if (remember) del(sessionStorage, SESS);
+      location.reload();
+    } catch (err) { msg(err.message || 'Não foi possível entrar com o Google.'); busy = false; $l('lgGoogle').disabled = false; }
+  });
   render();
   return null;
 })();
@@ -1232,8 +1291,6 @@ const CAT_COLORS = {
   'Educação': '#3b82f6', 'Parcelamentos': '#e879f9'
 };
 const WORKOUT_TYPES = { musculacao: 'Musculação', cardio: 'Apenas Cardio', misto: 'Misto (Força + Cardio)' };
-/* ID de cliente OAuth do app (público, não é segredo). Quem quiser usar outro pode trocar no cartão do Google. */
-const GOOGLE_CLIENT_ID = '682254964756-vidhfcgjhtn73fohenio32pu84rmg6r7.apps.googleusercontent.com';
 const gCid = () => (S && S.clientId) || GOOGLE_CLIENT_ID;
 const SRC = { manual: 'Manual', mfit: 'Mfit Personal', samsung: 'Samsung Health' };
 
@@ -1322,7 +1379,7 @@ function normalizeState(o) {
   };
   const mm = o.mail && typeof o.mail === 'object' ? o.mail : {};
   const mlist = a => Array.isArray(a) ? a.map(x => String(x).replace(/["{}()]/g, '').trim().toLowerCase().slice(0, 60)).filter(Boolean).slice(0, 20) : [];
-  s.mail = { vips: mlist(mm.vips), words: mlist(mm.words), days: [1, 3, 7, 14, 30].includes(+mm.days) ? +mm.days : 7, onlyUnread: mm.onlyUnread !== false, useImportant: mm.useImportant !== false, lastSync: null, consented: !!mm.consented };
+  s.mail = { vips: mlist(mm.vips), words: mlist(mm.words), days: [1, 3, 7, 14, 30].includes(+mm.days) ? +mm.days : 7, onlyUnread: mm.onlyUnread !== false, useImportant: mm.useImportant !== false, onlyVips: !!mm.onlyVips, lastSync: null, consented: !!mm.consented };
   s.clientId = typeof o.clientId === 'string' ? o.clientId.trim() : '';
   s.google = { lastSync: null, consented: false, ...(o.google && typeof o.google === 'object' ? o.google : {}) };
   s.events = (Array.isArray(o.events) ? o.events : []).filter(e => e && isISO(e.date)).map(e => ({
@@ -2835,6 +2892,8 @@ const agendaActions = {
     $('goalForm').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('goalTitle').focus();
   },
   'cancel-goal': () => resetGoalForm(),
+  'link-google': async () => { const b = $('btnLinkGoogle'); b.disabled = true; try { const e = await auth.linkGoogle(); renderConfig(); toast(`Conta Google ${e} vinculada. Na próxima vez, use “Entrar com Google”.`, 'success'); } catch (err) { toast(err.message || 'Não foi possível vincular.', 'error'); } finally { b.disabled = false; } },
+  'unlink-google': () => { auth.unlinkGoogle(); renderConfig(); toast('Conta Google desvinculada.', 'info'); },
   'goal-kind': id => { if (!$('goalId').value) setGoalKind(id); },
   'del-goal': id => {
     const g = S.goals.find(x => x.id === id); if (!g) return;
@@ -3034,6 +3093,7 @@ function renderDashCharts() {
 ===================================================== */
 function renderConfig() {
   $('acctName').textContent = auth.user.name; $('sideUser').textContent = auth.user.name;
+  $('acctGoogle').textContent = auth.user.google || 'nenhuma'; $('btnUnlinkGoogle').classList.toggle('hidden', !auth.user.google); $('btnLinkGoogle').textContent = auth.user.google ? 'Trocar conta Google' : 'Vincular conta Google';
   const st = S.settings, root = $('tab-config'), act = document.activeElement;
   root.querySelectorAll('[data-set]').forEach(el => { if (el === act) return; if (el.type === 'checkbox') el.checked = !!st[el.dataset.set]; else el.value = st[el.dataset.set]; });
   root.querySelectorAll('[data-qtab]').forEach(el => { el.checked = !!st.quick[el.dataset.qtab]; });
@@ -3161,8 +3221,10 @@ function parseFrom(raw) {
 }
 function buildMailQuery() {
   const m = S.mail, terms = [];
+  const fr = v => /\s/.test(v) ? `from:"${v}"` : 'from:' + v;
+  if (m.onlyVips && m.vips.length) return `in:inbox newer_than:${m.days}d${m.onlyUnread ? ' is:unread' : ''} {${m.vips.map(fr).join(' ')}}`;
   if (m.useImportant) terms.push('is:important');
-  m.vips.forEach(v => terms.push('from:' + v.replace(/\s+/g, '')));
+  m.vips.forEach(v => terms.push(fr(v)));
   m.words.forEach(w => terms.push('"' + w + '"'));
   return `in:inbox newer_than:${m.days}d${m.onlyUnread ? ' is:unread' : ''} ${terms.length ? '{' + terms.join(' ') + '}' : 'category:primary'} -category:promotions -category:social`;
 }
@@ -3173,16 +3235,17 @@ function toMailItem(x) {
   return {
     id: String(x.id), name: from.name, email: from.email, subject, snippet, ts: +x.internalDate || 0,
     unread: labels.includes('UNREAD'), imp: labels.includes('IMPORTANT'),
-    vip: S.mail.vips.some(v => from.email.includes(v)),
+    vip: S.mail.vips.some(v => from.email.includes(v) || stripAcc(from.name).includes(stripAcc(v))),
     word: S.mail.words.find(w => hay.includes(stripAcc(w))) || ''
   };
 }
 async function mSync() {
+  if (S.mail.onlyVips && !S.mail.vips.length) throw new Error('Cadastre ao menos um remetente na lista ou desligue “Mostrar só os remetentes”.');
   await mAuth();
   const list = await mFetch(`${M_API}?maxResults=30&q=${encodeURIComponent(buildMailQuery())}`);
   const ids = (list.messages || []).map(x => x.id);
   const res = await Promise.allSettled(ids.map(id => mFetch(`${M_API}/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&fields=id,snippet,labelIds,internalDate,payload/headers`)));
-  mItems = res.filter(r => r.status === 'fulfilled').map(r => toMailItem(r.value)).sort((a, b) => b.ts - a.ts);
+  mItems = res.filter(r => r.status === 'fulfilled').map(r => toMailItem(r.value)).filter(x => !S.mail.onlyVips || x.vip).sort((a, b) => b.ts - a.ts);
   S.mail.lastSync = new Date().toISOString();
   return mItems.length;
 }
@@ -3205,15 +3268,18 @@ function mWhen(ts) {
 function readMailForm() {
   const lst = v => v.split(/[,;\n]/).map(x => x.replace(/["{}()]/g, '').trim().toLowerCase().slice(0, 60)).filter(Boolean).slice(0, 20);
   S.mail.vips = lst($('mVips').value); S.mail.words = lst($('mWords').value);
-  S.mail.days = +$('mDays').value || 7; S.mail.onlyUnread = $('mUnread').checked; S.mail.useImportant = $('mImp').checked;
+  S.mail.days = +$('mDays').value || 7; S.mail.onlyUnread = $('mUnread').checked; S.mail.useImportant = $('mImp').checked; S.mail.onlyVips = $('mOnlyVips').checked;
+  if (S.mail.onlyVips && !S.mail.vips.length) toast('Escreva ao menos um remetente na lista para usar este filtro.', 'warning');
   save(); renderMail(); icons();
 }
 function renderMail() {
   const m = S.mail, on = mValid(), file = location.protocol === 'file:', form = $('mailForm');
   if (!form.contains(document.activeElement)) {
     $('mVips').value = m.vips.join(', '); $('mWords').value = m.words.join(', ');
-    $('mDays').value = String(m.days); $('mUnread').checked = m.onlyUnread; $('mImp').checked = m.useImportant;
+    $('mDays').value = String(m.days); $('mUnread').checked = m.onlyUnread; $('mImp').checked = m.useImportant; $('mOnlyVips').checked = m.onlyVips;
   }
+  $('mImp').disabled = $('mWords').disabled = m.onlyVips;
+  $('mHint').textContent = m.onlyVips ? 'Modo “só estes remetentes”: aparecem apenas e-mails de quem está na lista (importante e palavras-chave ficam desligados).' : 'Promoções e redes sociais são sempre ignoradas. Os filtros se somam: basta um critério para o e-mail aparecer.';
   const n = mItems ? mItems.length : 0, un = mItems ? mItems.filter(x => x.unread).length : 0;
   $('mailSubtitle').textContent = mItems ? `${n} e-mail${n === 1 ? '' : 's'} filtrado${n === 1 ? '' : 's'}${un ? ` · ${un} não lido${un === 1 ? '' : 's'}` : ''} · atualizado ${fmtSyncG(m.lastSync)}` : 'Filtre o que chega no seu Gmail e veja só o que importa.';
   const btn = (a, ic, t, cls = 'btn-ghost') => `<button type="button" data-action="${a}" class="btn ${cls}" ${mBusy ? 'disabled' : ''}><i data-lucide="${ic}"></i>${t}</button>`;
@@ -3226,7 +3292,7 @@ function renderMail() {
     ${file ? '<p class="mt-3 text-xs text-amber-300">Abra o app por http://localhost:8000 (não pelo arquivo direto) para o login do Google funcionar.</p>' : ''}`;
   const ul = $('mailList');
   if (!mItems) { ul.innerHTML = `<li class="py-8 text-center text-sm text-slate-500">${on ? 'Clique em Atualizar para buscar.' : 'Conecte ao Gmail para ver seus e-mails importantes.'}</li>`; return; }
-  if (!mItems.length) { ul.innerHTML = '<li class="py-8 text-center text-sm text-slate-500">Nenhum e-mail importante no período. Tudo em dia!</li>'; return; }
+  if (!mItems.length) { ul.innerHTML = `<li class="py-8 text-center text-sm text-slate-500">${S.mail.onlyVips ? 'Nenhum e-mail dos remetentes da lista no período.' : 'Nenhum e-mail importante no período. Tudo em dia!'}</li>`; return; }
   ul.innerHTML = mItems.map(x => `<li class="flex gap-3 py-3 border-b border-slate-800 last:border-0">
     <span class="mt-2 h-2 w-2 shrink-0 rounded-full ${x.unread ? 'bg-indigo-500' : 'bg-transparent'}" title="${x.unread ? 'Não lido' : 'Lido'}"></span>
     <div class="min-w-0 flex-1">
