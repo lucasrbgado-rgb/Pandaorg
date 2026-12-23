@@ -1,0 +1,17 @@
+{
+  "name": "Rocha org — Gestão Pessoal",
+  "short_name": "Rocha org",
+  "description": "Finanças, saúde e treinos, agenda, metas e e-mails em um só lugar.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF9FC",
+  "theme_color": "#EDE7F6",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
