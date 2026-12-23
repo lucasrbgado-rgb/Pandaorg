@@ -731,7 +731,7 @@
       <button type="button" data-action="open-batch" class="btn btn-ghost btn-sm"><i data-lucide="file-up"></i>Importação em lote (JSON/CSV)</button>
     </div>
     <div id="integrations" class="grid grid-cols-1 gap-4"></div>
-    <p class="mt-2 text-xs text-slate-500">Os botões “Sincronizar” são demonstrativos e geram registros de exemplo: um arquivo HTML não consegue ler o app de saúde do celular. Para dados reais, use a importação em lote com o arquivo exportado do Samsung Health.</p>
+    <p class="mt-2 text-xs text-slate-500">No app Android do Rocha org, a sincronização lê os treinos e a alimentação do Health Connect (dos últimos 30 dias) e roda sozinha ao abrir o app. No navegador, um site não consegue ler o celular: use a importação em lote com o arquivo exportado do Samsung Health.</p>
   </section>
 
   <!-- Registro + gráfico -->
@@ -1292,7 +1292,7 @@ const CAT_COLORS = {
 };
 const WORKOUT_TYPES = { musculacao: 'Musculação', cardio: 'Apenas Cardio', misto: 'Misto (Força + Cardio)' };
 const gCid = () => (S && S.clientId) || GOOGLE_CLIENT_ID;
-const SRC = { manual: 'Manual', mfit: 'Mfit Personal', samsung: 'Samsung Health' };
+const SRC = { manual: 'Manual', mfit: 'Mfit Personal', samsung: 'Samsung Health', hc: 'Health Connect' };
 
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1363,8 +1363,8 @@ function normalizeState(o) {
     const val = Number(i.installmentValue) || 0;
     return { id: String(i.id || uid()), desc: String(i.desc || ''), installmentValue: val, totalValue: Number(i.totalValue) || r2(val * total), current: cur, total, dueDay: Math.min(31, Math.max(1, parseInt(i.dueDay, 10) || 1)), method: String(i.method || ''), paidThisMonth: !!i.paidThisMonth, completed: !!i.completed };
   });
-  s.workouts = arr('workouts').filter(w => isISO(w.date)).map(w => ({ id: String(w.id || uid()), type: WORKOUT_TYPES[w.type] ? w.type : 'musculacao', desc: String(w.desc || ''), duration: Number(w.duration) || 0, calories: Number(w.calories) || 0, date: w.date, source: String(w.source || SRC.manual) }));
-  s.meals = arr('meals').filter(m => isISO(m.date)).map(m => ({ id: String(m.id || uid()), desc: String(m.desc || ''), kcal: Number(m.kcal) || 0, date: m.date, source: String(m.source || SRC.manual) }));
+  s.workouts = arr('workouts').filter(w => isISO(w.date)).map(w => ({ id: String(w.id || uid()), type: WORKOUT_TYPES[w.type] ? w.type : 'musculacao', desc: String(w.desc || ''), duration: Number(w.duration) || 0, calories: Number(w.calories) || 0, date: w.date, source: String(w.source || SRC.manual), hcId: String(w.hcId || '').slice(0, 160) }));
+  s.meals = arr('meals').filter(m => isISO(m.date)).map(m => ({ id: String(m.id || uid()), desc: String(m.desc || ''), kcal: Number(m.kcal) || 0, date: m.date, source: String(m.source || SRC.manual), hcId: String(m.hcId || '').slice(0, 160) }));
   const hhmm = t => /^\d{2}:\d{2}$/.test(t || '');
   s.catLimits = {};
   Object.entries(o.catLimits && typeof o.catLimits === 'object' ? o.catLimits : {}).forEach(([k, v]) => { if (CATEGORIES.includes(k) && Number(v) > 0) s.catLimits[k] = Number(v); });
@@ -1877,7 +1877,7 @@ function fmtSync(iso) {
 
 function renderIntegrations() {
   const defs = [
-    { key: 'samsung', name: 'Samsung Health', desc: 'Atividades cardio e registros alimentares', icon: 'watch', tint: 'bg-sky-500/15 text-sky-400', btn: 'Sincronizar Samsung Health' }
+    { key: 'samsung', name: 'Samsung Health', desc: HC() ? 'Treinos e alimentação, lidos do Health Connect (o Samsung Health precisa estar compartilhando com ele)' : 'A sincronização automática vem pelo app Android. Neste navegador, importe o arquivo exportado do Samsung Health.', icon: 'watch', tint: 'bg-sky-500/15 text-sky-400', btn: HC() ? (S.integrations.samsung.connected ? 'Sincronizar agora' : 'Conectar e sincronizar') : 'Sincronizar (só no app Android)' }
   ];
   $('integrations').innerHTML = defs.map(d => {
     const it = S.integrations[d.key], busy = syncing[d.key];
@@ -2287,24 +2287,75 @@ const planActions = {
   }
 };
 
-function runSync(key) {
+/* ---------- Health Connect (só no app Android) ---------- */
+const HC = () => (window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform() && Capacitor.Plugins && Capacitor.Plugins.Health) || null;
+const HC_STRENGTH = new Set(['strengthTraining', 'traditionalStrengthTraining', 'weightlifting', 'functionalStrengthTraining', 'calisthenics', 'benchPress', 'deadlift', 'barbellShoulderPress', 'latPullDown', 'lunge', 'crunch', 'plank', 'backExtension', 'benchSitUp', 'burpee', 'coreTraining']);
+const HC_MIXED = new Set(['crossTraining', 'highIntensityIntervalTraining', 'bootCamp', 'mixedCardio', 'exerciseClass', 'stepTraining']);
+const HC_NAMES = { running: 'Corrida', runningTreadmill: 'Corrida na esteira', walking: 'Caminhada', cycling: 'Ciclismo', bikingStationary: 'Bike ergométrica', swimming: 'Natação', swimmingPool: 'Natação', swimmingOpenWater: 'Natação', strengthTraining: 'Musculação', traditionalStrengthTraining: 'Musculação', weightlifting: 'Musculação', functionalStrengthTraining: 'Treino funcional', highIntensityIntervalTraining: 'HIIT', crossTraining: 'Treino cruzado', yoga: 'Yoga', pilates: 'Pilates', hiking: 'Trilha', elliptical: 'Elíptico', rowing: 'Remo', rowingMachine: 'Remo', stairClimbing: 'Escada', stairClimbingMachine: 'Escada', dance: 'Dança', dancing: 'Dança', soccer: 'Futebol', tennis: 'Tênis', stretching: 'Alongamento', jumpRope: 'Pular corda', boxing: 'Boxe', martialArts: 'Artes marciais', bootCamp: 'Boot camp', other: 'Treino' };
+const hcType = t => HC_STRENGTH.has(t) ? 'musculacao' : HC_MIXED.has(t) ? 'misto' : 'cardio';
+const hcSrc = w => /samsung|shealth|sec\.android/i.test(`${w.sourceName || ''} ${w.sourceId || ''}`) ? SRC.samsung : SRC.hc;
+const hcDay = iso => { const d = new Date(iso); return isNaN(d) ? '' : fmtISO(d); };
+
+async function hcSync(auto) {
+  const key = 'samsung';
   if (syncing[key]) return;
-  const name = key === 'mfit' ? 'Mfit Personal' : 'Samsung Health';
-  const wasConnected = S.integrations[key].connected;
+  const P = HC();
+  if (!P) return toast('A sincronização automática funciona só no app Android do Rocha org. Aqui você pode importar o arquivo exportado do Samsung Health.', 'info');
   syncing[key] = true; renderIntegrations();
-  setTimeout(() => {
-    S.integrations[key].connected = true;
-    const r = importFeed(key);
-    S.integrations[key].lastSync = new Date().toISOString();
+  try {
+    const av = await P.isAvailable();
+    if (!av || !av.available) throw new Error('O Health Connect não está disponível neste celular. Instale ou ative o “Health Connect” (Configurações do Android ou Google Play) e tente de novo.');
+    const read = ['workouts', 'dietaryEnergyConsumed'];
+    const st = await P.requestAuthorization({ read, write: [] });
+    const ok = (st && st.readAuthorized) || [];
+    if (!ok.includes('workouts') && !ok.includes('dietaryEnergyConsumed')) throw new Error('Sem permissão. Permita a leitura de exercícios e nutrição no Health Connect (toque em Sincronizar de novo).');
+    const end = new Date(), start = new Date(end.getTime() - 30 * 864e5);
+    let w = 0, m = 0;
+    if (ok.includes('workouts')) {
+      const seen = new Set(S.workouts.map(x => x.hcId).filter(Boolean));
+      let anchor, pages = 0;
+      do {
+        const r = await P.queryWorkouts({ startDate: start.toISOString(), endDate: end.toISOString(), limit: 100, ascending: true, anchor });
+        for (const x of (r.workouts || [])) {
+          const date = hcDay(x.startDate); if (!date) continue;
+          const id = x.platformId || `w:${x.startDate}:${x.workoutType}`;
+          if (seen.has(id)) continue; seen.add(id);
+          S.workouts.push({ id: uid(), type: hcType(x.workoutType), desc: HC_NAMES[x.workoutType] || 'Treino', duration: Math.max(1, Math.round((+x.duration || 0) / 60)), calories: Math.max(0, Math.round(+x.totalEnergyBurned || 0)), date, source: hcSrc(x), hcId: id }); w++;
+        }
+        anchor = r.anchor; pages++;
+      } while (anchor && pages < 5);
+    }
+    if (ok.includes('dietaryEnergyConsumed')) {
+      const seen = new Set(S.meals.map(x => x.hcId).filter(Boolean));
+      const r = await P.readSamples({ dataType: 'dietaryEnergyConsumed', startDate: start.toISOString(), endDate: end.toISOString(), limit: 500 });
+      for (const x of (r.samples || [])) {
+        const date = hcDay(x.startDate), kcal = Math.round(+x.value || 0); if (!date || kcal <= 0) continue;
+        const id = x.platformId || `n:${x.startDate}:${kcal}`;
+        if (seen.has(id)) continue; seen.add(id);
+        const hr = new Date(x.startDate).getHours();
+        S.meals.push({ id: uid(), desc: hr < 10 ? 'Café da manhã' : hr < 15 ? 'Almoço' : hr < 18 ? 'Lanche' : 'Jantar', kcal, date, source: hcSrc(x), hcId: id }); m++;
+      }
+    }
+    S.integrations[key].connected = true; S.integrations[key].lastSync = new Date().toISOString();
     syncing[key] = false; save(); renderAll();
     const parts = [];
-    if (r.w) parts.push(`${r.w} treino${r.w > 1 ? 's' : ''}`);
-    if (r.m) parts.push(`${r.m} registro${r.m > 1 ? 's' : ''} alimentar${r.m > 1 ? 'es' : ''}`);
-    if (parts.length) toast(`${name}: ${parts.join(' e ')} importado${(r.w + r.m) > 1 ? 's' : ''}.`, 'success');
-    else toast(`${name} sincronizado — nenhum registro novo.`, 'info');
-    if (!wasConnected) toast(`${name} conectado.`, 'info');
-  }, 1600);
+    if (w) parts.push(`${w} treino${w > 1 ? 's' : ''}`);
+    if (m) parts.push(`${m} registro${m > 1 ? 's' : ''} alimentar${m > 1 ? 'es' : ''}`);
+    if (parts.length) toast(`Health Connect: ${parts.join(' e ')} importado${(w + m) > 1 ? 's' : ''}.`, 'success');
+    else if (!auto) toast('Health Connect sincronizado — nenhum registro novo nos últimos 30 dias.', 'info');
+  } catch (err) {
+    syncing[key] = false; renderIntegrations();
+    if (!auto) toast((err && err.message) || 'Não consegui sincronizar com o Health Connect.', 'error');
+  }
 }
+function runSync(key) { if (key === 'samsung') return hcSync(false); }
+let hcLast = 0;
+function hcAuto() {
+  if (!HC() || !S.integrations.samsung.connected || S.settings.hcAuto === false || Date.now() - hcLast < 5 * 60 * 1000) return;
+  hcLast = Date.now(); hcSync(true);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) hcAuto(); });
+window.addEventListener('load', () => setTimeout(hcAuto, 1500));
 
 /* =====================================================
    IMPORTAÇÃO EM LOTE (JSON / CSV)
@@ -3111,7 +3162,7 @@ function renderConfig() {
   $('cfgInteg').innerHTML =
     card('wallet', 'Finanças', row('Importação em lote', '', bt('open-batch', 'file-up', 'Importar CSV / JSON'), 'Cole ou envie uma lista de gastos, contas ou parcelas. Sem conexão com banco, por enquanto.')) +
     card('heart-pulse', 'Saúde & Treinos',
-      row('Samsung Health', st1(sm.connected), bt('toggle-conn', sm.connected ? 'unlink' : 'link', sm.connected ? 'Desconectar' : 'Conectar', 'samsung') + bt('sync', 'refresh-cw', 'Sincronizar (demo)', 'samsung') + bt('open-batch', 'file-up', 'Importar arquivo exportado'), 'Para dados reais, exporte o CSV no app da Samsung e importe aqui.')) +
+      row('Samsung Health', st1(sm.connected), bt('toggle-conn', sm.connected ? 'unlink' : 'link', sm.connected ? 'Desconectar' : 'Conectar', 'samsung') + bt('sync', 'refresh-cw', 'Sincronizar', 'samsung') + bt('open-batch', 'file-up', 'Importar arquivo exportado'), 'No app Android, lê do Health Connect. No navegador, importe o arquivo exportado do Samsung Health.')) +
     card('calendar-days', 'Agenda', row('Google Agenda', st1(gOn) + (gCid() ? '' : ' <span class="badge b-amber">Falta o ID de cliente</span>'),
       bt('open-google-setup', 'key-round', 'ID de cliente') + (gOn ? bt('g-sync', 'refresh-cw', 'Sincronizar') + bt('g-disconnect', 'log-out', 'Desconectar') : bt('g-connect', 'log-in', 'Conectar', '', 'btn-primary')),
       `Última sincronização: ${esc(fmtSyncG(S.google.lastSync))}. O mesmo ID de cliente serve para o Gmail.`)) +
